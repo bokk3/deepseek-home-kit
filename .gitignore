@@ -1,4 +1,5 @@
 .env
+.kit-state.json
 logs/
 node_modules/
 .DS_Store

@@ -4,6 +4,7 @@ A private DeepSeek setup for your own computer, using **your own DeepSeek API ke
 
 - **Web chat** — a simple chat page for DeepSeek V4 Pro and Flash, with streaming replies, visible reasoning, a system prompt and your live balance. Your key stays on your computer; the browser never sees it.
 - **Paseo + DeepSeek** — run coding agents on your computer and control them from your phone or a browser with [Paseo](https://paseo.sh). Agents use Claude Code as the "hands" (files, commands) and DeepSeek as the "brain", billed to your DeepSeek account. No Claude subscription needed.
+- **Optional: DeepSeek Harness** — DeepSeek's own agent with a browser interface (section 6).
 - **Optional Tailscale sharing** — reach both from your phone or laptop anywhere, privately, over HTTPS.
 
 Works on **Windows, macOS and Linux**. All commands below are the same on every system.
@@ -82,6 +83,47 @@ node scripts/autostart.mjs uninstall    # remove it
 
 It starts things when you **sign in**, not at the login screen. To start everything by hand any time: `node scripts/start.mjs` (it skips anything already running).
 
+## 6. Optional: DeepSeek Harness
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) is DeepSeek's own coding agent with a browser interface: chat, session history, model settings, and an agent that can read and edit files and run commands. It's a separate tool from Paseo, so its sessions don't show up in the Paseo app.
+
+**It needs Node 24.9 or newer** (`node --version`). Update Node first if needed.
+
+Add it by running setup with `--harness`, alone or together with the other flags:
+
+```
+node scripts/setup.mjs --harness
+node scripts/setup.mjs --tailscale --harness
+```
+
+This installs the `dsh` command, starts the harness with your DeepSeek key from `.env`, and from then on `start.mjs` and autostart start it too.
+
+| | On this computer | Over Tailscale |
+|---|---|---|
+| DeepSeek Harness | http://127.0.0.1:3080 | `https://<computer>.<tailnet>.ts.net:10000` |
+
+**Signing in:** the harness has no password. Each time it starts it creates a new sign-in link. Print it with:
+
+```
+node scripts/harness-link.mjs
+```
+
+Open the link once, and that browser stays signed in. To add another device, sign in on one device and approve the other under **Settings → Remote connection**. After the harness restarts (e.g. a reboot), get the new link. Anyone with the link can control the harness, so keep it private.
+
+**First steps in the harness:**
+
+1. **Settings → Models**: check the DeepSeek key was picked up, and switch from **Flash** (its default) to **V4 Pro** for better results.
+2. **Settings → General**: the harness uploads session logs to DeepSeek by default when you use their API. They can include your messages, tool output and file paths. Switch **Upload Session Log** off if you'd rather not. (This kit already turns off its separate usage telemetry.)
+3. **Choose workspace**: pick the folder you want it to work in before your first chat.
+
+**Know before you use it:**
+
+- It's a **developer preview**. DeepSeek says it hasn't had a security audit, and updates may break things.
+- It can **edit files and run commands**. Its "stay inside the workspace" limit relies on Linux/macOS sandboxing, so on Windows treat it as having full access to your user account.
+- To update it later: `npm install -g @deepseek-ai/dsh --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs`, then restart it.
+
+**To stop using it:** run `node scripts/setup.mjs --no-harness` so it's no longer started, stop the running harness (or reboot), and optionally `npm uninstall -g @deepseek-ai/dsh`.
+
 ---
 
 ## Good to know
@@ -92,7 +134,7 @@ It starts things when you **sign in**, not at the login screen. To start everyth
 - **Web search is off** for DeepSeek agents (it fails through DeepSeek's API). **Images** probably aren't supported.
 - **Reasoning:** both models reason by default through Claude Code; Paseo's thinking-level picker makes little difference and "off" isn't available for them.
 - **Costs:** check usage at https://platform.deepseek.com. The chat page shows your balance in the header.
-- **Ports in use?** Set `CHAT_PORT` / `PASEO_PORT` in `.env`.
+- **Ports in use?** Set `CHAT_PORT` / `PASEO_PORT` / `HARNESS_PORT` in `.env`.
 - **Using the Paseo desktop app too?** It starts its own daemon. Run `paseo daemon stop` before opening it, and `node scripts/start.mjs` after closing it.
 
 ## Troubleshooting
@@ -103,6 +145,7 @@ It starts things when you **sign in**, not at the login screen. To start everyth
 | "Claude Code isn't installed" but it is | Set `CLAUDE_PATH` to the full path of the `claude` binary, then rerun setup |
 | Chat says "out of credit" | Top up at platform.deepseek.com |
 | Phone can't connect | Tailscale on on both devices? Rerun `node scripts/setup.mjs --tailscale` |
+| Harness link not found | Wait ~30 s after starting (first start is slow), then rerun `node scripts/harness-link.mjs`; check `logs/harness.log` |
 | Logs | `logs/` in this folder, and `~/.paseo/daemon.log` |
 
-Tested on Windows 10 (setup, chat, Paseo provider, autostart). The macOS and Linux paths follow the same steps but haven't been run on those systems yet.
+Tested on Windows 10 (setup, chat, Paseo provider, harness launch and sign-in, autostart). The macOS and Linux paths follow the same steps but haven't been run on those systems yet.

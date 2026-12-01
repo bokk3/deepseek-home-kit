@@ -7,7 +7,9 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "setup:tailscale": "node scripts/setup.mjs --tailscale",
+    "setup:harness": "node scripts/setup.mjs --harness",
     "start": "node scripts/start.mjs",
+    "harness-link": "node scripts/harness-link.mjs",
     "autostart": "node scripts/autostart.mjs install",
     "autostart:remove": "node scripts/autostart.mjs uninstall"
   }

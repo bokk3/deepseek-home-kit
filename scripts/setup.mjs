@@ -6,22 +6,30 @@
 //   node scripts/setup.mjs --tailscale     also share both on your tailnet over HTTPS
 //   node scripts/setup.mjs --no-install    skip installing/updating the Paseo CLI
 //   node scripts/setup.mjs --no-start      write the config only; start nothing
+//   node scripts/setup.mjs --harness       also install DeepSeek's own agent web UI (DeepSeek Harness)
+//   node scripts/setup.mjs --no-harness    stop starting the harness (doesn't uninstall it)
+//
+// Flags combine, e.g.  node scripts/setup.mjs --tailscale --harness
 //
 // Safe to run again: it merges into existing Paseo config instead of replacing it.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ROOT, HOME, IS_WIN, readEnv, hasRealKey, run, capture, which, readJson, writeJson, say, ok, warn, fail } from "./lib.mjs";
+import { ROOT, HOME, IS_WIN, readEnv, hasRealKey, run, capture, which, readJson, writeJson, readState, writeState, say, ok, warn, fail } from "./lib.mjs";
 
 const args = new Set(process.argv.slice(2));
 const env = readEnv();
+const state = readState();
+const wantHarness = !args.has("--no-harness") && (args.has("--harness") || state.harness === true);
 
 say("\nDeepSeek home kit setup\n");
 
-// 1. Node version
-const major = Number(process.versions.node.split(".")[0]);
+// 1. Node version (the harness needs a newer Node than the rest)
+const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 20) fail(`Node ${process.versions.node} is too old. Install Node 20 or newer from https://nodejs.org`);
+if (wantHarness && (major < 24 || (major === 24 && minor < 9)))
+  fail(`DeepSeek Harness needs Node 24.9 or newer (you have ${process.versions.node}). Update Node from https://nodejs.org, or run setup without --harness.`);
 ok(`Node ${process.versions.node}`);
 
 // 2. API key
@@ -72,6 +80,20 @@ if (!args.has("--no-install")) {
 }
 if (!which("paseo")) fail("The paseo command isn't on PATH. Open a new terminal (so PATH refreshes) and run setup again with --no-install.");
 ok(`Paseo ${capture("paseo", ["--version"]) || ""}`.trim());
+
+// 4b. DeepSeek Harness (optional)
+if (wantHarness) {
+  if (!args.has("--no-install")) {
+    say("  … installing DeepSeek Harness (takes a few minutes the first time)");
+    const installed = run("npm", [
+      "install", "-g", "@deepseek-ai/dsh",
+      "--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs",
+    ]);
+    if (!installed) fail("Installing DeepSeek Harness failed. See the npm output above.");
+  }
+  if (!which("dsh")) fail("The dsh command isn't on PATH. Open a new terminal and run setup again with --no-install.");
+  ok(`DeepSeek Harness ${capture("dsh", ["--version"]) || ""}`.trim());
+}
 
 // 5. Tailscale name (optional)
 let tsName = null;
@@ -129,6 +151,8 @@ cfg.agents.providers.deepseek = {
 writeJson(paseoConfigPath, cfg);
 ok(`Added the DeepSeek provider to ${paseoConfigPath}`);
 
+writeState({ ...state, tsName: tsName || state.tsName || null, harness: wantHarness });
+
 if (args.has("--no-start")) {
   say("\nConfigured. Not starting anything (--no-start). Run: node scripts/start.mjs\n");
   process.exit(0);
@@ -146,7 +170,10 @@ if (tsName) {
   say("  … sharing on your tailnet");
   const a = run("tailscale", ["serve", "--bg", "--https=443", `http://127.0.0.1:${env.CHAT_PORT}`], { stdio: "ignore" });
   const b = run("tailscale", ["serve", "--bg", "--https=8443", `http://127.0.0.1:${env.PASEO_PORT}`], { stdio: "ignore" });
-  if (a && b) ok("Shared on the tailnet");
+  const c = wantHarness
+    ? run("tailscale", ["serve", "--bg", "--https=10000", `http://127.0.0.1:${env.HARNESS_PORT}`], { stdio: "ignore" })
+    : true;
+  if (a && b && c) ok("Shared on the tailnet");
   else warn("tailscale serve failed. If it printed a link about enabling Serve, open it, approve, and run setup again.");
 }
 
@@ -157,4 +184,8 @@ say(`  Paseo (web):  http://127.0.0.1:${env.PASEO_PORT}` + (tsName ? `   or   ht
 if (tsName) say(`  Paseo app:    Settings → Add host → Direct connection → host ${tsName}, port 8443, SSL on`);
 else say(`  Paseo app:    Settings → Add host → Direct connection → host 127.0.0.1, port ${env.PASEO_PORT}, SSL off (this computer only)`);
 say("  In Paseo, start agents with provider \"DeepSeek\".");
+if (wantHarness) {
+  say(`  Harness:      http://127.0.0.1:${env.HARNESS_PORT}` + (tsName ? `   or   https://${tsName}:10000` : ""));
+  say("                It needs a sign-in link, which changes each time it starts. Get it with:  node scripts/harness-link.mjs");
+}
 say("\n  To start everything automatically when you sign in:  node scripts/autostart.mjs install\n");

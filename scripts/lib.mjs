@@ -13,7 +13,12 @@ export const IS_MAC = process.platform === "darwin";
 export const HOME = process.env.KIT_HOME || os.homedir();
 export const LOG_DIR = path.join(ROOT, "logs");
 
-export const DEFAULTS = { CHAT_PORT: "8787", PASEO_PORT: "6767" };
+export const DEFAULTS = { CHAT_PORT: "8787", PASEO_PORT: "6767", HARNESS_PORT: "3080" };
+
+// Choices made by setup (Tailscale name, whether the harness is enabled), read by start.mjs.
+export const STATE_FILE = path.join(ROOT, ".kit-state.json");
+export const readState = () => readJson(STATE_FILE, {});
+export const writeState = (s) => writeJson(STATE_FILE, s);
 
 /** Parse ROOT/.env (KEY=VALUE lines, optional quotes, # comments). Real env vars win. */
 export function readEnv() {
@@ -36,7 +41,7 @@ export function hasRealKey(env) {
 
 // On Windows, npm-installed commands are .cmd shims that need a shell. Node warns when
 // args are passed alongside shell:true, so build one quoted command line instead.
-function spawnArgs(cmd, args, opts) {
+export function spawnArgs(cmd, args, opts) {
   const useShell = opts.shell ?? IS_WIN;
   if (!useShell) return [cmd, args, { ...opts, shell: false }];
   const quote = (a) => (/[\s"&|<>^]/.test(a) ? `"${String(a).replace(/"/g, '\\"')}"` : a);
