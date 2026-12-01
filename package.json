@@ -1,0 +1,14 @@
+{
+  "name": "deepseek-home-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A private DeepSeek web chat plus a DeepSeek provider for Paseo, for Windows, macOS and Linux.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "setup:tailscale": "node scripts/setup.mjs --tailscale",
+    "start": "node scripts/start.mjs",
+    "autostart": "node scripts/autostart.mjs install",
+    "autostart:remove": "node scripts/autostart.mjs uninstall"
+  }
+}

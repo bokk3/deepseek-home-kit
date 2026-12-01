@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>DeepSeek Chat</title>
+<style>
+/* One-column chat: slim header, scrolling log, composer pinned to the bottom. */
+:root {
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --fg: #16201e;
+  --muted: #5b6a67;
+  --border: #d8dfdd;
+  --accent: #0f766e;
+  --accent-fg: #ffffff;
+  --user-bg: #e1efec;
+  --code-bg: #eef2f1;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1413; --surface: #151d1c; --fg: #e2ebe9; --muted: #92a29f; --border: #283331;
+    --accent: #2dd4bf; --accent-fg: #052421; --user-bg: #163432; --code-bg: #111918;
+    --danger: #f97066; --danger-bg: #3a1714; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1413; --surface: #151d1c; --fg: #e2ebe9; --muted: #92a29f; --border: #283331;
+  --accent: #2dd4bf; --accent-fg: #052421; --user-bg: #163432; --code-bg: #111918;
+  --danger: #f97066; --danger-bg: #3a1714; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--font); }
+button, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { display: flex; flex-direction: column; height: 100dvh; max-width: 820px; margin: 0 auto; }
+
+header {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding-top: max(10px, env(safe-area-inset-top, 0px)); padding-bottom: 10px;
+  padding-left: var(--gutter-l); padding-right: var(--gutter-r);
+  border-bottom: 1px solid var(--border);
+}
+h1 { font-size: 16px; font-weight: 650; margin: 0 auto 0 0; letter-spacing: -0.01em; }
+.balance {
+  font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; white-space: nowrap;
+}
+.balance.low { color: var(--danger); border-color: currentColor; }
+select, .btn {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 10px; font-size: 14px; cursor: pointer;
+}
+.btn:hover, select:hover { border-color: var(--muted); }
+
+.settings { width: 100%; font-size: 14px; }
+.settings summary { cursor: pointer; color: var(--muted); width: fit-content; }
+.settings label { display: block; margin: 8px 0 4px; color: var(--muted); font-size: 13px; }
+.settings textarea {
+  width: 100%; min-height: 70px; resize: vertical; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 14px;
+}
+
+#log {
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 18px;
+  padding-block: 18px; padding-left: var(--gutter-l); padding-right: var(--gutter-r);
+  overscroll-behavior: contain;
+}
+
+.empty { margin: auto 0; display: flex; flex-direction: column; gap: 10px; max-width: 34rem; }
+.empty h2 { margin: 0; font-size: 20px; font-weight: 650; text-wrap: balance; }
+.empty p { margin: 0; color: var(--muted); }
+.examples { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.examples button {
+  text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; cursor: pointer; font-size: 14px;
+}
+.examples button:hover { border-color: var(--accent); }
+
+.msg { min-width: 0; overflow-wrap: anywhere; }
+.msg.user {
+  align-self: flex-end; max-width: 85%; background: var(--user-bg);
+  border-radius: 16px 16px 4px 16px; padding: 8px 13px; white-space: pre-wrap;
+}
+.msg.assistant .body > :first-child { margin-top: 0; }
+.msg.assistant .body > :last-child { margin-bottom: 0; }
+.body p, .body ul, .body ol, .body pre, .body blockquote { margin: 0 0 0.75em; }
+.body ul, .body ol { padding-left: 1.4em; }
+.body li + li { margin-top: 0.2em; }
+.body h3, .body h4, .body h5, .body h6 { margin: 1em 0 0.4em; line-height: 1.3; text-wrap: balance; }
+.body h3 { font-size: 1.15em; } .body h4 { font-size: 1.05em; } .body h5, .body h6 { font-size: 1em; }
+.body a { color: var(--accent); }
+.body hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
+.body blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--muted); }
+.body code { font: 0.88em var(--mono); background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
+.body pre {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; overflow-x: auto; overflow-wrap: normal;
+}
+.body pre code { background: none; padding: 0; font-size: 13px; line-height: 1.5; white-space: pre; }
+
+.thinking { margin-bottom: 10px; font-size: 13.5px; color: var(--muted); }
+.thinking summary { cursor: pointer; width: fit-content; }
+.thinking-body { white-space: pre-wrap; border-left: 2px solid var(--border); padding-left: 10px; margin-top: 6px; }
+
+.actions { display: flex; gap: 6px; margin-top: 6px; }
+.actions button {
+  background: none; border: 1px solid transparent; border-radius: 6px; color: var(--muted);
+  font-size: 12.5px; padding: 2px 8px; cursor: pointer;
+}
+.actions button:hover { border-color: var(--border); color: var(--fg); }
+
+.typing { display: inline-flex; gap: 4px; padding: 6px 0; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: pulse 1.2s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .typing i { animation: none; opacity: 0.6; } }
+
+.notice {
+  background: var(--danger-bg); color: var(--danger); border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px;
+}
+.notice span { flex: 1 1 14rem; min-width: 0; }
+.notice button { background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+
+footer {
+  border-top: 1px solid var(--border);
+  padding-top: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  padding-left: var(--gutter-l); padding-right: var(--gutter-r);
+}
+#composer { display: flex; gap: 8px; align-items: flex-end; }
+#input {
+  flex: 1; min-width: 0; resize: none; max-height: 40vh; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; font-size: 16px; line-height: 1.45;
+}
+#input:focus { border-color: var(--accent); outline: none; }
+#send {
+  background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 12px;
+  padding: 10px 16px; font-weight: 600; cursor: pointer; min-width: 72px;
+}
+#send:disabled { opacity: 0.5; cursor: default; }
+#send.stop { background: var(--fg); color: var(--bg); }
+.hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+@media (pointer: coarse) { .hint { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>DeepSeek Chat</h1>
+    <span class="balance" id="balance" title="DeepSeek account balance">Balance …</span>
+    <select id="model" aria-label="Model">
+      <option value="deepseek-v4-pro">V4 Pro</option>
+      <option value="deepseek-flash">Flash</option>
+    </select>
+    <button class="btn" id="new-chat" type="button">New chat</button>
+    <details class="settings">
+      <summary>System prompt</summary>
+      <label for="system">Instructions sent at the start of every request in this chat</label>
+      <textarea id="system" placeholder="e.g. You are a concise assistant. Answer in British English."></textarea>
+    </details>
+  </header>
+
+  <main id="log" aria-live="polite"></main>
+
+  <footer>
+    <form id="composer">
+      <textarea id="input" rows="1" placeholder="Message DeepSeek" aria-label="Message"></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <p class="hint">Enter to send · Shift+Enter for a new line</p>
+  </footer>
+</div>
+
+<script>
+const STORE = "deepseek-chat-v1";
+const $ = (s) => document.querySelector(s);
+const log = $("#log"), form = $("#composer"), input = $("#input"), sendBtn = $("#send");
+const modelSel = $("#model"), sysInput = $("#system"), balanceEl = $("#balance"), newBtn = $("#new-chat");
+const coarse = matchMedia("(pointer: coarse)").matches;
+
+let state = load();
+let controller = null;
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE));
+    if (s && Array.isArray(s.messages)) return { model: ["deepseek-v4-pro","deepseek-flash"].includes(s.model) ? s.model : "deepseek-v4-pro", system: s.system || "", messages: s.messages };
+  } catch {}
+  return { model: "deepseek-v4-pro", system: "", messages: [] };
+}
+function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} }
+
+/* ---------- Minimal, escape-first Markdown ---------- */
+function esc(s) { return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function inline(raw) {
+  return esc(raw).split(/(`[^`]+`)/).map((seg, i) => i % 2
+    ? "<code>" + seg.slice(1, -1) + "</code>"
+    : seg.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+         .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+  ).join("");
+}
+function blocks(text) {
+  let html = "", para = [], list = null;
+  const flushPara = () => { if (para.length) { html += "<p>" + para.map(inline).join("<br>") + "</p>"; para = []; } };
+  const flushList = () => { if (list) { html += `<${list.type}>` + list.items.map((t) => "<li>" + inline(t) + "</li>").join("") + `</${list.type}>`; list = null; } };
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    let m;
+    if (!line.trim()) { flushPara(); flushList(); continue; }
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flushPara(); flushList(); const h = Math.min(m[1].length + 2, 6); html += `<h${h}>${inline(m[2])}</h${h}>`; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}$/.test(line)) { flushPara(); flushList(); html += "<hr>"; continue; }
+    if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) { flushPara(); if (!list || list.type !== "ul") { flushList(); list = { type: "ul", items: [] }; } list.items.push(m[1]); continue; }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) { flushPara(); if (!list || list.type !== "ol") { flushList(); list = { type: "ol", items: [] }; } list.items.push(m[1]); continue; }
+    if ((m = line.match(/^>\s?(.*)$/))) { flushPara(); flushList(); html += "<blockquote>" + inline(m[1]) + "</blockquote>"; continue; }
+    if (list) { list.items[list.items.length - 1] += " " + line.trim(); continue; }
+    para.push(line);
+  }
+  flushPara(); flushList();
+  return html;
+}
+function markdown(src) {
+  return src.split("```").map((part, i) => {
+    if (i % 2 === 0) return blocks(part);
+    const nl = part.indexOf("\n");
+    const code = nl >= 0 ? part.slice(nl + 1) : "";
+    return "<pre><code>" + esc(code.replace(/\n$/, "")) + "</code></pre>";
+  }).join("");
+}
+
+/* ---------- Rendering ---------- */
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+async function copyText(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const t = el("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.append(t); t.select();
+    try { ok = document.execCommand("copy"); } catch {}
+    t.remove();
+  }
+  btn.textContent = ok ? "Copied" : "Copy failed";
+  setTimeout(() => (btn.textContent = "Copy"), 1500);
+}
+
+function userEl(m) { return el("div", "msg user", m.content); }
+
+function assistantEl(m, live) {
+  const root = el("div", "msg assistant");
+  const think = el("details", "thinking");
+  const thinkBody = el("div", "thinking-body");
+  think.append(el("summary", null, "Thinking"), thinkBody);
+  const body = el("div", "body");
+  const actions = el("div", "actions");
+  const copy = el("button", null, "Copy"); copy.type = "button";
+  copy.addEventListener("click", () => copyText(m.content, copy));
+  actions.append(copy);
+  root.append(think, body, actions);
+  root.update = (streaming) => {
+    think.hidden = !m.reasoning;
+    thinkBody.textContent = m.reasoning || "";
+    if (streaming && m.reasoning && !m.content) think.open = true;
+    if (streaming && !m.content && !m.reasoning) body.innerHTML = '<span class="typing" aria-label="Waiting for reply"><i></i><i></i><i></i></span>';
+    else body.innerHTML = markdown(m.content || "");
+    actions.hidden = streaming || !m.content;
+  };
+  root.update(live);
+  return root;
+}
+
+const EXAMPLES = [
+  "Explain how Tailscale works in plain English",
+  "Write a PowerShell one-liner that lists the 10 largest files in a folder",
+  "Give me three quick dinner ideas using chickpeas",
+];
+
+function emptyState() {
+  const box = el("div", "empty");
+  box.append(
+    el("h2", null, "Ask DeepSeek anything"),
+    el("p", null, "V4 Pro is the full model and reasons before answering. Flash is faster and cheaper for simple questions. This chat is saved in this browser."),
+  );
+  const ex = el("div", "examples");
+  for (const t of EXAMPLES) {
+    const b = el("button", null, t); b.type = "button";
+    b.addEventListener("click", () => { input.value = t; grow(); input.focus(); });
+    ex.append(b);
+  }
+  box.append(ex);
+  return box;
+}
+
+function render() {
+  log.textContent = "";
+  if (!state.messages.length) log.append(emptyState());
+  for (const m of state.messages) log.append(m.role === "user" ? userEl(m) : assistantEl(m, false));
+  scrollDown(true);
+}
+
+function scrollDown(force) {
+  if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 140) log.scrollTop = log.scrollHeight;
+}
+
+function showError(message) {
+  clearError();
+  const n = el("div", "notice"); n.id = "error";
+  n.append(el("span", null, message));
+  const last = state.messages[state.messages.length - 1];
+  if (last && last.role === "user") {
+    const retry = el("button", null, "Retry"); retry.type = "button";
+    retry.addEventListener("click", () => { clearError(); generate(); });
+    n.append(retry);
+  }
+  log.append(n);
+  scrollDown(true);
+}
+function clearError() { const e = $("#error"); if (e) e.remove(); }
+
+function setBusy(busy) {
+  sendBtn.textContent = busy ? "Stop" : "Send";
+  sendBtn.classList.toggle("stop", busy);
+}
+
+/* ---------- Talking to the server ---------- */
+async function generate() {
+  clearError();
+  const empty = log.querySelector(".empty"); if (empty) empty.remove();
+  const thread = state.messages;
+  const reply = { role: "assistant", content: "", reasoning: "" };
+  const view = assistantEl(reply, true);
+  log.append(view); scrollDown(true);
+  setBusy(true);
+  controller = new AbortController();
+
+  const system = state.system.trim();
+  const payload = {
+    model: state.model,
+    messages: [...(system ? [{ role: "system", content: system }] : []), ...state.messages.map((m) => ({ role: m.role, content: m.content }))],
+  };
+
+  let failed = null;
+  try {
+    const res = await fetch("api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload), signal: controller.signal,
+    });
+    if (!res.ok) {
+      let msg = `Request failed (${res.status}).`;
+      try { const j = await res.json(); if (j.error) msg = j.error; } catch {}
+      throw new Error(msg);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", queued = false;
+    const paint = () => { queued = false; view.update(true); scrollDown(); };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") continue;
+        try {
+          const d = JSON.parse(data).choices?.[0]?.delta || {};
+          if (d.reasoning_content) reply.reasoning += d.reasoning_content;
+          if (d.content) reply.content += d.content;
+        } catch {}
+      }
+      if (!queued) { queued = true; requestAnimationFrame(paint); }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") failed = e.message || "Something went wrong.";
+  } finally {
+    controller = null;
+    setBusy(false);
+  }
+
+  if (state.messages !== thread) return; // a new chat was started meanwhile
+  if (reply.content) {
+    thread.push(reply); save();
+    view.update(false);
+  } else {
+    view.remove();
+  }
+  if (failed) showError(failed);
+  refreshBalance();
+}
+
+async function refreshBalance() {
+  try {
+    const res = await fetch("api/balance");
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || "Balance unavailable");
+    const info = (j.balance_infos || [])[0];
+    if (!info) { balanceEl.textContent = "Balance unknown"; return; }
+    const amount = Number(info.total_balance);
+    balanceEl.textContent = `Balance ${amount.toFixed(2)} ${info.currency}`;
+    balanceEl.classList.toggle("low", !j.is_available || amount <= 0);
+    balanceEl.title = j.is_available ? "DeepSeek account balance" : "Out of credit. Top up at platform.deepseek.com";
+  } catch (e) {
+    balanceEl.textContent = "Balance unavailable";
+    balanceEl.title = e.message;
+  }
+}
+
+/* ---------- Wiring ---------- */
+function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * 0.4) + "px"; }
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (controller) { controller.abort(); return; }
+  const text = input.value.trim();
+  if (!text) return;
+  state.messages.push({ role: "user", content: text }); save();
+  input.value = ""; grow();
+  clearError();
+  const empty = log.querySelector(".empty"); if (empty) empty.remove();
+  log.append(userEl({ content: text }));
+  generate();
+});
+
+input.addEventListener("input", grow);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !coarse) { e.preventDefault(); form.requestSubmit(); }
+});
+
+modelSel.value = state.model;
+modelSel.addEventListener("change", () => { state.model = modelSel.value; save(); });
+sysInput.value = state.system;
+sysInput.addEventListener("input", () => { state.system = sysInput.value; save(); });
+
+newBtn.addEventListener("click", () => {
+  if (state.messages.length && !confirm("Start a new chat? The current conversation will be cleared.")) return;
+  if (controller) controller.abort();
+  state.messages = []; save(); render(); input.focus();
+});
+
+render();
+refreshBalance();
+</script>
+</body>
+</html>
