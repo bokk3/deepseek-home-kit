@@ -76,7 +76,11 @@ ok(`Claude Code found at ${claude}`);
 if (!args.has("--no-install")) {
   say("  … installing the Paseo CLI (takes a few minutes the first time)");
   const installed = run("npm", ["install", "-g", "@getpaseo/cli", "--allow-scripts=esbuild,node-pty,msgpackr-extract"]);
-  if (!installed) fail("Installing Paseo failed. See the npm output above.");
+  if (!installed)
+    fail(
+      "Installing Paseo failed. See the npm output above." +
+        (!IS_WIN ? "\n    If it says EACCES (permission denied), point npm at your home folder: see \"Linux\" in the README." : "")
+    );
 }
 if (!which("paseo")) fail("The paseo command isn't on PATH. Open a new terminal (so PATH refreshes) and run setup again with --no-install.");
 ok(`Paseo ${capture("paseo", ["--version"]) || ""}`.trim());
@@ -174,7 +178,10 @@ if (tsName) {
     ? run("tailscale", ["serve", "--bg", "--https=10000", `http://127.0.0.1:${env.HARNESS_PORT}`], { stdio: "ignore" })
     : true;
   if (a && b && c) ok("Shared on the tailnet");
-  else warn("tailscale serve failed. If it printed a link about enabling Serve, open it, approve, and run setup again.");
+  else {
+    warn("tailscale serve failed. If it printed a link about enabling Serve, open it, approve, and run setup again.");
+    if (process.platform === "linux") warn("On Linux, also allow your user to manage Tailscale once:  sudo tailscale set --operator=$USER");
+  }
 }
 
 // 10. Summary

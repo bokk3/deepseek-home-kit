@@ -22,6 +22,34 @@ Works on **Windows, macOS and Linux**. All commands below are the same on every 
 
 Open a **new** terminal after installing, so PATH picks up the new commands.
 
+### Arch Linux
+
+Do this once instead of the table above, then carry on with step 2.
+
+```
+# Node, npm, git and build tools (some packages compile native code)
+sudo pacman -S --needed nodejs npm git base-devel python
+
+# Let npm install global commands into your home folder instead of /usr (no sudo needed)
+npm config set prefix ~/.local
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc     # zsh: ~/.zshrc, fish: fish_add_path ~/.local/bin
+
+# Claude Code (also installs into ~/.local/bin)
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Tailscale (optional, for phone/laptop access)
+sudo pacman -S tailscale
+sudo systemctl enable --now tailscaled
+sudo tailscale up
+sudo tailscale set --operator=$USER      # lets setup share the kit without sudo
+```
+
+Open a new terminal and check: `node --version` (Arch ships a current Node, so the harness's 24.9+ is fine), `claude --version`, `tailscale status`.
+
+Don't run the kit's setup with `sudo`: everything installs for your user. If `npm install` ever says **EACCES**, the npm prefix step above was skipped.
+
+Autostart (step 5) uses a systemd user service. Run `node scripts/autostart.mjs install` from the new terminal, so it records a PATH that includes `~/.local/bin`. Check it with `systemctl --user status deepseek-home-kit`.
+
 ## 2. Add your API key
 
 ```
@@ -146,6 +174,9 @@ Open the link once, and that browser stays signed in. To add another device, sig
 | Chat says "out of credit" | Top up at platform.deepseek.com |
 | Phone can't connect | Tailscale on on both devices? Rerun `node scripts/setup.mjs --tailscale` |
 | Harness link not found | Wait ~30 s after starting (first start is slow), then rerun `node scripts/harness-link.mjs`; check `logs/harness.log` |
+| Linux: `tailscale serve` fails with "access denied" | `sudo tailscale set --operator=$USER`, then rerun setup |
+| Linux: npm says EACCES | `npm config set prefix ~/.local`, add `~/.local/bin` to PATH, open a new terminal (see "Arch Linux") |
+| Linux: nothing running after reboot | `systemctl --user status deepseek-home-kit` and `journalctl --user -u deepseek-home-kit` |
 | Logs | `logs/` in this folder, and `~/.paseo/daemon.log` |
 
 Tested on Windows 10 (setup, chat, Paseo provider, harness launch and sign-in, autostart). The macOS and Linux paths follow the same steps but haven't been run on those systems yet.
